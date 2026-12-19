@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Chess Blitz Coach</title>
+  <title>Chess Stockfish GM Coach (3500+ Elo)</title>
   <style>
     :root {
       --bg: #f6f5f2;
@@ -105,15 +105,16 @@
       color: var(--muted);
       margin-bottom: 12px;
     }
-    .speed-badge {
-      background: #fef9c3;
-      color: #854d0e;
+    .badges { display: flex; gap: 6px; align-items: center; }
+    .badge {
       padding: 2px 8px;
       border-radius: 999px;
       font-weight: 700;
       font-size: 0.8rem;
       display: none;
     }
+    .speed-badge { background: #fef9c3; color: #854d0e; }
+    .eval-badge { background: #dbeafe; color: #1e40af; }
 
     .move-box {
       background: #f0fdf4;
@@ -138,14 +139,21 @@
       line-height: 1.35;
     }
 
-    .reason-box {
+    .info-box {
       background: #fafaf9;
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 14px;
-      font-size: 0.95rem;
+      font-size: 0.92rem;
       min-height: 150px;
       white-space: pre-wrap;
+    }
+    .fen-text {
+      margin-top: 10px;
+      font-family: monospace;
+      font-size: 0.78rem;
+      color: var(--muted);
+      word-break: break-all;
     }
   </style>
 </head>
@@ -153,16 +161,16 @@
   <div class="container">
     <!-- Cột trái -->
     <div class="card">
-      <h1>♟️ Chess Blitz Coach (Siêu Tốc)</h1>
-      <p class="subtitle">Chia sẻ cửa sổ PlayChess hoặc dán ảnh (<b>Ctrl + V</b>), nhấn <b>Space</b> để nhận nước đi trong ~2 giây.</p>
+      <h1>♟️ Chess Stockfish GM Coach (3500+ Elo)</h1>
+      <p class="subtitle">Gemini đọc bàn cờ → <b>Stockfish</b> tính nước đi chuẩn Đại kiện tướng. Nhấn <b>Space</b> để quét.</p>
 
       <div id="errorBox" class="error-box"></div>
 
       <div class="row">
         <input type="password" id="apiKey" placeholder="Dán Gemini API Key vào đây..." />
         <select id="side">
-          <option value="Trắng (quân sáng màu, thường ở phía dưới)">Tôi cầm quân Trắng</option>
-          <option value="Đen (quân tối màu, thường ở phía dưới)">Tôi cầm quân Đen</option>
+          <option value="w">Tôi cầm quân Trắng</option>
+          <option value="b">Tôi cầm quân Đen</option>
         </select>
       </div>
 
@@ -170,11 +178,11 @@
         <button type="button" class="btn-primary" id="btnShare">1. Chia sẻ màn hình</button>
         <button type="button" class="btn-secondary" id="btnUpload">Tải ảnh lên</button>
         <input type="file" id="fileInput" accept="image/*" style="display:none;" />
-        <button type="button" class="btn-primary" id="btnAnalyze" disabled>2. Phân tích (Space)</button>
+        <button type="button" class="btn-primary" id="btnAnalyze" disabled>2. Stockfish tính (Space)</button>
       </div>
 
       <div class="preview-box">
-        <span id="placeholder">Chưa có bàn cờ.<br>Bấm "1. Chia sẻ màn hình" hoặc nhấn Ctrl + V để dán ảnh chụp bàn cờ.</span>
+        <span id="placeholder">Chưa có bàn cờ.<br>Bấm "1. Chia sẻ màn hình" (chọn đúng cửa sổ PlayChess) hoặc dán ảnh bằng Ctrl + V.</span>
         <video id="screenVideo" autoplay playsinline muted></video>
         <img id="pastedImg" alt="Bàn cờ" />
       </div>
@@ -185,19 +193,21 @@
     <div class="card">
       <div class="status-bar">
         <span id="statusText">Sẵn sàng</span>
-        <span id="speedBadge" class="speed-badge"></span>
+        <div class="badges">
+          <span id="evalBadge" class="badge eval-badge"></span>
+          <span id="speedBadge" class="badge speed-badge"></span>
+        </div>
       </div>
 
       <div class="move-box">
-        <div class="move-label">Nước đi khuyên dùng</div>
+        <div class="move-label">Nước đi Stockfish (3500+ Elo)</div>
         <div class="move-value" id="bestMove">--</div>
       </div>
 
-      <div class="reason-box" id="reasonText">Cách dùng nhanh:
-1. Dán Gemini API Key (tự động lưu cho lần sau).
-2. Chọn bạn cầm quân Trắng hay Đen.
-3. Bấm "1. Chia sẻ màn hình" và chọn đúng cửa sổ PlayChess.
-4. Đến lượt bạn, bấm phím Space để AI chỉ nước đi ngay.</div>
+      <div class="info-box" id="infoText">Mẹo để Stockfish đánh không trượt phát nào:
+1. Phóng to cửa sổ bàn cờ PlayChess (tránh để bàn cờ quá nhỏ trên màn hình).
+2. Chọn đúng phe Trắng hoặc Đen của bạn.
+3. Đến lượt bạn, bấm phím Space → chờ ~2 giây là có nước đi chuẩn máy tính.</div>
     </div>
   </div>
 
@@ -215,14 +225,14 @@
     const errorBox = document.getElementById('errorBox');
     const statusText = document.getElementById('statusText');
     const speedBadge = document.getElementById('speedBadge');
+    const evalBadge = document.getElementById('evalBadge');
     const bestMoveEl = document.getElementById('bestMove');
-    const reasonEl = document.getElementById('reasonText');
+    const infoEl = document.getElementById('infoText');
 
     let stream = null;
-    let sourceMode = null; // 'screen' hoặc 'image'
+    let sourceMode = null;
     let isAnalyzing = false;
 
-    // Lưu & nạp API Key
     apiKeyInput.value = localStorage.getItem('gemini_chess_key') || '';
     apiKeyInput.addEventListener('input', () => {
       localStorage.setItem('gemini_chess_key', apiKeyInput.value.trim());
@@ -232,12 +242,10 @@
       errorBox.textContent = msg;
       errorBox.style.display = 'block';
     }
-
     function clearError() {
       errorBox.textContent = '';
       errorBox.style.display = 'none';
     }
-
     function stopScreen() {
       if (stream) {
         stream.getTracks().forEach(t => t.stop());
@@ -248,29 +256,21 @@
     // 1. Chia sẻ màn hình
     btnShare.addEventListener('click', async () => {
       clearError();
-
       if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-        showError('Trình duyệt hoặc thiết bị này không hỗ trợ chia sẻ màn hình (iPhone/iOS không hỗ trợ). Hãy dùng trên máy tính hoặc dán ảnh bằng Ctrl + V.');
+        showError('Thiết bị/trình duyệt này không hỗ trợ chia sẻ màn hình. Hãy dùng trên máy tính hoặc dán ảnh bằng Ctrl + V.');
         return;
       }
-
       try {
         stopScreen();
-        stream = await navigator.mediaDevices.getDisplayMedia({
-          video: true,
-          audio: false
-        });
-
+        stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
         video.srcObject = stream;
         await video.play();
-
         pastedImg.style.display = 'none';
         placeholder.style.display = 'none';
         video.style.display = 'block';
-
         sourceMode = 'screen';
         btnAnalyze.disabled = false;
-        statusText.textContent = 'Đã kết nối màn hình — nhấn Space để phân tích';
+        statusText.textContent = 'Đã kết nối màn hình — nhấn Space để tính';
 
         stream.getVideoTracks()[0].addEventListener('ended', () => {
           video.style.display = 'none';
@@ -281,16 +281,14 @@
         });
       } catch (err) {
         showError('Không chia sẻ được màn hình: ' + err.name + ' - ' + err.message);
-        statusText.textContent = 'Lỗi chia sẻ màn hình';
       }
     });
 
-    // 2. Tải ảnh hoặc dán ảnh Ctrl + V
+    // 2. Tải ảnh hoặc dán Ctrl + V
     function loadImageFile(file) {
       if (!file || !file.type.startsWith('image/')) return;
       clearError();
       stopScreen();
-
       const reader = new FileReader();
       reader.onload = (ev) => {
         pastedImg.src = ev.target.result;
@@ -299,14 +297,13 @@
         pastedImg.style.display = 'block';
         sourceMode = 'image';
         btnAnalyze.disabled = false;
-        statusText.textContent = 'Đã nạp ảnh bàn cờ — nhấn Space để phân tích';
+        statusText.textContent = 'Đã nạp ảnh — nhấn Space để tính';
       };
       reader.readAsDataURL(file);
     }
 
     btnUpload.addEventListener('click', () => fileInput.click());
     fileInput.addEventListener('change', (e) => loadImageFile(e.target.files[0]));
-
     window.addEventListener('paste', (e) => {
       const items = e.clipboardData?.items;
       if (!items) return;
@@ -318,62 +315,134 @@
       }
     });
 
-    // Nén ảnh về max 640px để gửi siêu nhanh (< 2s)
-    function captureCompressedBase64() {
-      let srcEl = null;
-      let w = 0, h = 0;
-
+    // Chụp ảnh độ nét 900px để Gemini đọc quân cờ cực chuẩn
+    function captureBase64() {
+      let srcEl = null, w = 0, h = 0;
       if (sourceMode === 'screen' && video.videoWidth > 0) {
-        srcEl = video;
-        w = video.videoWidth;
-        h = video.videoHeight;
+        srcEl = video; w = video.videoWidth; h = video.videoHeight;
       } else if (sourceMode === 'image' && pastedImg.naturalWidth > 0) {
-        srcEl = pastedImg;
-        w = pastedImg.naturalWidth;
-        h = pastedImg.naturalHeight;
+        srcEl = pastedImg; w = pastedImg.naturalWidth; h = pastedImg.naturalHeight;
       }
-
       if (!srcEl) return null;
 
-      const maxW = 640;
+      const maxW = 900;
       const scale = w > maxW ? maxW / w : 1;
       canvas.width = Math.round(w * scale);
       canvas.height = Math.round(h * scale);
-
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(srcEl, 0, 0, canvas.width, canvas.height);
-      return canvas.toDataURL('image/jpeg', 0.55).split(',')[1];
+      canvas.getContext('2d').drawImage(srcEl, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', 0.75).split(',')[1];
     }
 
-    // 3. Phân tích bàn cờ siêu tốc (gemini-3.5-flash-lite)
+    // Dịch nước đi UCI (vd: g1f3) sang tiếng Việt rõ ràng dựa trên mã FEN
+    function translateMoveToVietnamese(fen, uciMove) {
+      if (!uciMove || uciMove.length < 4) return uciMove;
+      const from = uciMove.slice(0, 2);
+      const to = uciMove.slice(2, 4);
+      const promo = uciMove[4];
+
+      // Dựng bàn cờ 8x8 từ FEN
+      const board = {};
+      const files = 'abcdefgh';
+      const ranks = fen.split(' ')[0].split('/');
+      for (let r = 0; r < 8; r++) {
+        let f = 0;
+        for (const ch of ranks[r]) {
+          if (ch >= '1' && ch <= '8') {
+            f += parseInt(ch, 10);
+          } else {
+            board[files[f] + (8 - r)] = ch;
+            f++;
+          }
+        }
+      }
+
+      const pieceNames = {
+        p: 'Tốt', n: 'Mã', b: 'Tượng', r: 'Xe', q: 'Hậu', k: 'Vua'
+      };
+      const pieceChar = board[from];
+      const targetChar = board[to];
+      const pieceName = pieceChar ? pieceNames[pieceChar.toLowerCase()] : 'Quân';
+
+      // Kiểm tra nhập thành
+      if (pieceChar && pieceChar.toLowerCase() === 'k') {
+        if ((from === 'e1' && to === 'g1') || (from === 'e8' && to === 'g8')) return 'Nhập thành gần (Vua sang cột g, Xe sang cột f)';
+        if ((from === 'e1' && to === 'c1') || (from === 'e8' && to === 'c8')) return 'Nhập thành xa (Vua sang cột c, Xe sang cột d)';
+      }
+
+      const action = targetChar ? `ăn quân ở ô ${to}` : `đi tới ô ${to}`;
+      let text = `Cầm ${pieceName} ở ô ${from} ${action}`;
+      if (promo && pieceNames[promo.toLowerCase()]) {
+        text += ` (Phong ${pieceNames[promo.toLowerCase()]})`;
+      }
+      return text;
+    }
+
+    // Gọi Stockfish API (ưu tiên chess-api.com, dự phòng stockfish.online)
+    async function askStockfish(fen) {
+      // Nguồn 1: Chess-API.com (Stockfish 17 siêu nhanh)
+      try {
+        const r1 = await fetch('https://chess-api.com/v1', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fen: fen, depth: 12 })
+        });
+        const d1 = await r1.json();
+        if (d1 && d1.move) {
+          return {
+            move: d1.move,
+            evalScore: d1.eval,
+            mate: d1.mate,
+            depth: d1.depth || 12
+          };
+        }
+      } catch (_) {}
+
+      // Nguồn 2 (Dự phòng): Stockfish.online
+      const r2 = await fetch(`https://stockfish.online/api/s/v2.php?fen=${encodeURIComponent(fen)}&depth=12`);
+      const d2 = await r2.json();
+      if (d2 && d2.success && d2.bestmove) {
+        const parts = d2.bestmove.split(' ');
+        return {
+          move: parts[1] || parts[0],
+          evalScore: d2.evaluation,
+          mate: d2.mate,
+          depth: 12
+        };
+      }
+      throw new Error('Stockfish không đọc được mã FEN (có thể Gemini nhìn nhầm 1 quân cờ). Hãy bấm Space thử lại.');
+    }
+
+    // 3. Quy trình 2 tầng: Gemini đọc FEN -> Stockfish tính nước đi
     async function analyzeBoard() {
       clearError();
       const apiKey = apiKeyInput.value.trim();
       if (!apiKey) {
-        showError('Vui lòng dán Gemini API Key vào ô trên cùng trước khi phân tích.');
+        showError('Vui lòng dán Gemini API Key vào ô trên cùng trước.');
         return;
       }
       if (!sourceMode || isAnalyzing) return;
 
-      const base64Image = captureCompressedBase64();
+      const base64Image = captureBase64();
       if (!base64Image) {
-        showError('Chưa lấy được khung hình bàn cờ. Hãy thử lại.');
+        showError('Chưa lấy được khung hình bàn cờ.');
         return;
       }
 
       isAnalyzing = true;
       btnAnalyze.disabled = true;
-      statusText.textContent = 'Đang tính nước đi...';
       speedBadge.style.display = 'none';
+      evalBadge.style.display = 'none';
       const t0 = performance.now();
 
       try {
-        const side = sideSelect.value;
-        const prompt = `Bạn là huấn luyện viên cờ vua. Tôi cầm quân ${side} và đang tới lượt tôi.
-Nhìn bàn cờ và trả lời ĐÚNG 2 DÒNG bằng tiếng Việt cực kỳ rõ ràng, TUYỆT ĐỐI KHÔNG dùng ký hiệu viết tắt như Nf3, e4, Bxf7+:
+        const turn = sideSelect.value; // 'w' hoặc 'b'
+        const sideDesc = turn === 'w' ? 'Trắng (ở phía dưới bàn cờ)' : 'Đen (ở phía dưới bàn cờ)';
 
-MOVE: [Nói rõ tên quân, ô đang đứng và ô cần đến. Ví dụ: Đẩy Tốt ở ô f3 lên ô f5, hoặc Cầm Mã ở ô g1 nhảy lên ô f3]
-LYDO: [Giải thích siêu ngắn dưới 15 chữ]`;
+        statusText.textContent = 'Bước 1/2: Đang đọc vị trí quân cờ...';
+        const prompt = `Look carefully at the chess board in this image.
+The player at the bottom is ${sideDesc}. It is ${turn === 'w' ? 'White' : 'Black'}'s turn to move.
+Return ONLY the exact standard FEN string of the board position (8 ranks from rank 8 to rank 1, followed by " ${turn} KQkq - 0 1").
+Do NOT include any markdown, backticks, or explanation. Output ONLY the single-line FEN string.`;
 
         const res = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -388,8 +457,8 @@ LYDO: [Giải thích siêu ngắn dưới 15 chữ]`;
                 ]
               }],
               generationConfig: {
-                maxOutputTokens: 120,
-                temperature: 0.2
+                maxOutputTokens: 100,
+                temperature: 0.0
               }
             })
           }
@@ -400,20 +469,46 @@ LYDO: [Giải thích siêu ngắn dưới 15 chữ]`;
           throw new Error(data.error?.message || `HTTP ${res.status}`);
         }
 
-        const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
-        const moveMatch = text.match(/MOVE:\s*(.+)/i);
-        const reasonMatch = text.match(/LYDO:\s*(.+)/i);
+        let rawFen = (data.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+        rawFen = rawFen.replace(/```/g, '').trim().split('\n')[0].trim();
 
-        bestMoveEl.textContent = moveMatch ? moveMatch[1].trim() : (text || 'Không đọc được bàn cờ');
-        reasonEl.textContent = reasonMatch ? ('Lý do: ' + reasonMatch[1].trim()) : text;
+        // Chuẩn hóa FEN cơ bản
+        const fenParts = rawFen.split(/\s+/);
+        if (fenParts[0].split('/').length !== 8) {
+          throw new Error('AI đọc nhầm khung bàn cờ. Hãy phóng to bàn cờ PlayChess rồi bấm Space lại.');
+        }
+        const cleanFen = `${fenParts[0]} ${turn} ${fenParts[2] || 'KQkq'} - 0 1`;
+
+        statusText.textContent = 'Bước 2/2: Stockfish đang tính sâu 12 nước...';
+        const sf = await askStockfish(cleanFen);
+
+        const viMove = translateMoveToVietnamese(cleanFen, sf.move);
+        bestMoveEl.textContent = viMove;
+
+        // Hiển thị đánh giá thế trận
+        let evalText = '';
+        if (sf.mate) {
+          evalText = `Chiếu hết trong ${Math.abs(sf.mate)} nước!`;
+          evalBadge.textContent = `Mate #${Math.abs(sf.mate)}`;
+        } else if (sf.evalScore !== undefined && sf.evalScore !== null) {
+          const val = Number(sf.evalScore);
+          const sign = val > 0 ? '+' : '';
+          evalBadge.textContent = `Eval: ${sign}${val.toFixed(1)}`;
+          evalText = val > 1 ? 'Trắng đang chiếm ưu thế lớn'
+                   : val < -1 ? 'Đen đang chiếm ưu thế lớn'
+                   : 'Thế trận đang cân bằng';
+        }
+        evalBadge.style.display = 'inline-block';
+
+        infoEl.innerHTML = `<b>Đánh giá Stockfish (Độ sâu ${sf.depth}):</b> ${evalText}\n<b>Tọa độ gốc:</b> ${sf.move}<div class="fen-text">FEN: ${cleanFen}</div>`;
 
         const sec = ((performance.now() - t0) / 1000).toFixed(2);
         speedBadge.textContent = `⚡ ${sec}s`;
         speedBadge.style.display = 'inline-block';
-        statusText.textContent = 'Phân tích xong';
+        statusText.textContent = 'Tính xong (Stockfish)';
       } catch (err) {
-        showError('Lỗi API: ' + err.message);
-        statusText.textContent = 'Phân tích thất bại';
+        showError('Lỗi: ' + err.message);
+        statusText.textContent = 'Thất bại';
       } finally {
         isAnalyzing = false;
         btnAnalyze.disabled = false;
@@ -421,7 +516,6 @@ LYDO: [Giải thích siêu ngắn dưới 15 chữ]`;
     }
 
     btnAnalyze.addEventListener('click', analyzeBoard);
-
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Space' && document.activeElement !== apiKeyInput && !btnAnalyze.disabled) {
         e.preventDefault();
