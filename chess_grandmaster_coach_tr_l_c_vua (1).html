@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chess Grandmaster Coach - Trợ Lý Cờ Vua</title>
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            paper: '#f6f5f2',
+            charcoal: '#1c1917',
+            muted: '#57534e',
+            forest: {
+              DEFAULT: '#15803d',
+              hover: '#166534',
+              light: '#f0fdf4',
+              border: '#bbf7d0',
+              dark: '#14532d',
+            }
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-paper text-charcoal font-sans min-h-screen p-4 sm:p-6 lg:p-8 antialiased">
+
+  <!-- Main Container -->
+  <div class="max-w-6xl mx-auto">
+    <!-- Inline Notification Banner (Replaces alert()) -->
+    <div id="toastBanner" class="hidden mb-4 p-3.5 rounded-xl border text-sm font-medium flex items-center justify-between gap-3 transition-all">
+      <span id="toastMessage"></span>
+      <button id="toastClose" class="text-xs px-2 py-1 rounded-lg hover:bg-black/5 font-semibold">Đóng</button>
+    </div>
+
+    <!-- 2-Column Responsive Layout -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- Left Column: Screen/Board Input (7 cols on desktop) -->
+      <div class="lg:col-span-7 bg-white border border-stone-200 rounded-2xl p-5 sm:p-6 shadow-sm">
+        <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+          <div>
+            <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-charcoal flex items-center gap-2">
+              <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-forest-light text-forest border border-forest-border text-lg">♟️</span>
+              Chess Grandmaster Coach
+            </h1>
+            <p class="text-sm text-muted mt-1">
+              Chia sẻ cửa sổ PlayChess hoặc dán ảnh (<kbd class="px-1.5 py-0.5 text-xs bg-stone-100 border border-stone-200 rounded-md font-semibold">Ctrl+V</kbd>), nhấn <kbd class="px-1.5 py-0.5 text-xs bg-stone-100 border border-stone-200 rounded-md font-semibold">Space</kbd> để AI chỉ nước đi.
+            </p>
+          </div>
+        </div>
+
+        <!-- Settings Row: API Key & Side Selection -->
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 mb-3">
+          <div class="sm:col-span-7">
+            <input
+              type="password"
+              id="apiKey"
+              placeholder="Gemini API Key (để trống nếu dùng AI tích hợp sẵn)"
+              class="w-full px-3.5 py-2.5 text-sm bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/30 focus:border-forest transition"
+            />
+          </div>
+          <div class="sm:col-span-5">
+            <select
+              id="side"
+              class="w-full px-3.5 py-2.5 text-sm bg-white border border-stone-200 rounded-xl font-medium text-charcoal focus:outline-none focus:ring-2 focus:ring-forest/30 focus:border-forest transition cursor-pointer"
+            >
+              <option value="Trắng (White)">♔ Tôi cầm quân Trắng (White)</option>
+              <option value="Đen (Black)">♚ Tôi cầm quân Đen (Black)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Action Buttons Row -->
+        <div class="flex flex-wrap items-center gap-2.5 mb-4">
+          <button
+            id="btnShare"
+            class="px-4 py-2.5 rounded-xl bg-forest hover:bg-forest-hover text-white text-sm font-semibold shadow-sm transition active:scale-[0.99] cursor-pointer"
+          >
+            1. Chia sẻ màn hình cờ
+          </button>
+
+          <label
+            for="fileInput"
+            class="px-3.5 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-charcoal text-sm font-semibold transition cursor-pointer select-none"
+          >
+            📁 Tải / Dán ảnh (Ctrl+V)
+          </label>
+          <input type="file" id="fileInput" accept="image/*" class="hidden" />
+
+          <button
+            id="btnAnalyze"
+            disabled
+            class="px-4 py-2.5 rounded-xl bg-charcoal hover:bg-stone-800 disabled:bg-stone-300 disabled:cursor-not-allowed text-white text-sm font-semibold transition active:scale-[0.99] cursor-pointer"
+          >
+            2. Phân tích ngay (Space)
+          </button>
+
+          <label class="inline-flex items-center gap-2 text-sm text-charcoal font-medium ml-auto cursor-pointer select-none py-1">
+            <input
+              type="checkbox"
+              id="autoScan"
+              disabled
+              class="w-4 h-4 rounded border-stone-300 text-forest focus:ring-forest cursor-pointer disabled:cursor-not-allowed"
+            />
+            <span>Tự động quét (5s)</span>
+          </label>
+        </div>
+
+        <!-- Preview Area (Video or Uploaded/Pasted Image) -->
+        <div
+          id="previewContainer"
+          class="relative w-full aspect-[16/10] bg-stone-900 rounded-xl overflow-hidden flex flex-col items-center justify-center text-stone-400 border border-stone-200"
+        >
+          <!-- Placeholder State -->
+          <div id="placeholder" class="text-center px-6 py-4">
+            <div class="text-3xl mb-2 opacity-80">🖥️</div>
+            <p class="text-sm font-medium text-stone-300">Chưa có bàn cờ nào được chọn</p>
+            <p class="text-xs text-stone-400 mt-1">
+              Bấm <span class="text-stone-200 font-semibold">"Chia sẻ màn hình cờ"</span>, tải ảnh lên, hoặc chụp màn hình rồi nhấn <span class="text-stone-200 font-semibold">Ctrl+V</span> trực tiếp vào đây.
+            </p>
+          </div>
+
+          <!-- Live Screen Share Video -->
+          <video id="screenVideo" autoplay playsinline class="hidden w-full h-full object-contain"></video>
+
+          <!-- Static Pasted/Uploaded Image -->
+          <img id="boardImage" alt="Bàn cờ vua" class="hidden w-full h-full object-contain" />
+
+          <!-- Active Source Badge -->
+          <div id="sourceBadge" class="hidden absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-black/70 text-white text-xs font-medium backdrop-blur-sm">
+            Đang kết nối
+          </div>
+        </div>
+
+        <!-- Hidden Canvas for Frame Capture -->
+        <canvas id="captureCanvas" class="hidden"></canvas>
+      </div>
+
+      <!-- Right Column: Grandmaster AI Analysis (5 cols on desktop) -->
+      <div class="lg:col-span-5 bg-white border border-stone-200 rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col gap-4">
+        <!-- Status Bar -->
+        <div class="flex items-center justify-between text-xs sm:text-sm text-muted border-b border-stone-100 pb-3">
+          <div class="flex items-center gap-2 font-medium">
+            <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-stone-300"></span>
+            <span id="statusText">Sẵn sàng</span>
+          </div>
+          <span id="timeText" class="text-xs text-stone-400"></span>
+        </div>
+
+        <!-- Prominent Best Move Card -->
+        <div class="bg-forest-light border border-forest-border rounded-xl p-5 text-center">
+          <div class="text-xs uppercase tracking-wider font-bold text-forest">
+            Nước đi khuyên dùng
+          </div>
+          <div id="bestMove" class="text-xl sm:text-2xl font-extrabold text-forest-dark mt-1.5 leading-snug break-words">
+            --
+          </div>
+        </div>
+
+        <!-- Detailed Tactical Breakdown -->
+        <div class="bg-stone-50 border border-stone-200 rounded-xl p-4 sm:p-5 min-h-[240px] flex flex-col gap-3.5 text-sm leading-relaxed">
+          <!-- Default Instructions -->
+          <div id="defaultGuide" class="text-muted space-y-2">
+            <p class="font-semibold text-charcoal">Hướng dẫn sử dụng nhanh:</p>
+            <ol class="list-decimal list-inside space-y-1.5">
+              <li>Chọn bạn đang cầm quân <b>Trắng</b> hay <b>Đen</b>.</li>
+              <li>Bấm <b>"1. Chia sẻ màn hình cờ"</b> và chọn cửa sổ PlayChess (hoặc chụp màn hình rồi nhấn <b>Ctrl+V</b> dán thẳng vào trang này).</li>
+              <li>Đến lượt bạn, bấm <b>"2. Phân tích ngay"</b> hoặc nhấn phím <b>Space</b>.</li>
+              <li>Bật <b>"Tự động quét (5s)"</b> nếu muốn AI tự cập nhật liên tục khi đang chia sẻ màn hình.</li>
+            </ol>
+          </div>
+
+          <!-- Structured AI Analysis Output -->
+          <div id="structuredAnalysis" class="hidden space-y-3.5">
+            <div>
+              <div class="text-xs font-bold uppercase tracking-wider text-forest mb-1">💡 Lý do chiến thuật</div>
+              <p id="reasonText" class="text-charcoal"></p>
+            </div>
+            <div class="border-t border-stone-200 pt-3">
+              <div class="text-xs font-bold uppercase tracking-wider text-red-700 mb-1">⚠️ Cảnh báo mối đe dọa</div>
+              <p id="warningText" class="text-charcoal"></p>
+            </div>
+            <div class="border-t border-stone-200 pt-3">
+              <div class="text-xs font-bold uppercase tracking-wider text-stone-600 mb-1">🔄 Nước đi dự phòng</div>
+              <p id="backupText" class="text-charcoal"></p>
+            </div>
+          </div>
+
+          <!-- Fallback Raw Analysis Output -->
+          <div id="rawAnalysis" class="hidden whitespace-pre-wrap text-charcoal"></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    // --- DOM Elements ---
+    const apiKeyInput = document.getElementById('apiKey');
+    const sideSelect = document.getElementById('side');
+    const btnShare = document.getElementById('btnShare');
+    const fileInput = document.getElementById('fileInput');
+    const btnAnalyze = document.getElementById('btnAnalyze');
+    const autoScan = document.getElementById('autoScan');
+    const video = document.getElementById('screenVideo');
+    const boardImage = document.getElementById('boardImage');
+    const placeholder = document.getElementById('placeholder');
+    const sourceBadge = document.getElementById('sourceBadge');
+    const canvas = document.getElementById('captureCanvas');
+
+    const bestMoveEl = document.getElementById('bestMove');
+    const statusText = document.getElementById('statusText');
+    const statusDot = document.getElementById('statusDot');
+    const timeText = document.getElementById('timeText');
+
+    const defaultGuide = document.getElementById('defaultGuide');
+    const structuredAnalysis = document.getElementById('structuredAnalysis');
+    const reasonText = document.getElementById('reasonText');
+    const warningText = document.getElementById('warningText');
+    const backupText = document.getElementById('backupText');
+    const rawAnalysis = document.getElementById('rawAnalysis');
+
+    const toastBanner = document.getElementById('toastBanner');
+    const toastMessage = document.getElementById('toastMessage');
+    const toastClose = document.getElementById('toastClose');
+
+    // --- State ---
+    let stream = null;
+    let activeMode = null; // 'screen' | 'image' | null
+    let isAnalyzing = false;
+    let autoTimer = null;
+
+    // --- Notification Helper (No alert()) ---
+    function showToast(message, type = 'info') {
+      toastMessage.textContent = message;
+      toastBanner.className = 'mb-4 p-3.5 rounded-xl border text-sm font-medium flex items-center justify-between gap-3 transition-all ';
+      if (type === 'error') {
+        toastBanner.className += 'bg-red-50 border-red-200 text-red-800';
+      } else if (type === 'warning') {
+        toastBanner.className += 'bg-amber-50 border-amber-200 text-amber-900';
+      } else {
+        toastBanner.className += 'bg-forest-light border-forest-border text-forest-dark';
+      }
+      toastBanner.classList.remove('hidden');
+    }
+
+    toastClose.addEventListener('click', () => {
+      toastBanner.classList.add('hidden');
+    });
+
+    function setStatus(text, state = 'idle') {
+      statusText.textContent = text;
+      statusDot.className = 'w-2.5 h-2.5 rounded-full ';
+      if (state === 'loading') {
+        statusDot.className += 'bg-amber-500 animate-pulse';
+      } else if (state === 'ready') {
+        statusDot.className += 'bg-forest';
+      } else if (state === 'error') {
+        statusDot.className += 'bg-red-600';
+      } else {
+        statusDot.className += 'bg-stone-300';
+      }
+    }
+
+    // --- Load Saved API Key ---
+    try {
+      apiKeyInput.value = localStorage.getItem('gemini_chess_key') || '';
+      apiKeyInput.addEventListener('input', () => {
+        localStorage.setItem('gemini_chess_key', apiKeyInput.value.trim());
+      });
+    } catch (e) {
+      // Ignore storage errors in restricted iframes
+    }
+
+    // --- Stop Screen Sharing Helper ---
+    function stopScreenShare() {
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+      }
+      if (autoTimer) {
+        clearInterval(autoTimer);
+        autoTimer = null;
+      }
+      autoScan.checked = false;
+      autoScan.disabled = true;
+    }
+
+    // --- 1. Screen Sharing Handler ---
+    btnShare.addEventListener('click', async () => {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+        showToast(
+          'Trình duyệt hoặc khung xem trước hiện tại không hỗ trợ chia sẻ màn hình. Bạn hãy chụp màn hình bàn cờ rồi nhấn Ctrl+V để dán ảnh, hoặc bấm "Tải ảnh" nhé!',
+          'warning'
+        );
+        return;
+      }
+
+      try {
+        stopScreenShare();
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { cursor: 'never' },
+          audio: false
+        });
+
+        activeMode = 'screen';
+        video.srcObject = stream;
+        video.classList.remove('hidden');
+        boardImage.classList.add('hidden');
+        placeholder.classList.add('hidden');
+
+        sourceBadge.textContent = '🔴 Đang chia sẻ màn hình';
+        sourceBadge.classList.remove('hidden');
+
+        btnAnalyze.disabled = false;
+        autoScan.disabled = false;
+        setStatus('Đã kết nối màn hình', 'ready');
+        toastBanner.classList.add('hidden');
+
+        stream.getVideoTracks()[0].onended = () => {
+          stopScreenShare();
+          activeMode = null;
+          video.classList.add('hidden');
+          sourceBadge.classList.add('hidden');
+          placeholder.classList.remove('hidden');
+          btnAnalyze.disabled = true;
+          setStatus('Đã dừng chia sẻ', 'idle');
+        };
+      } catch (err) {
+        if (err.name === 'NotAllowedError') {
+          showToast(
+            'Không thể chia sẻ màn hình (có thể do bạn đã hủy hoặc khung xem trước chặn quyền này). Mẹo: Hãy nhấn Ctrl+V để dán ảnh chụp bàn cờ, tải ảnh lên, hoặc tải file HTML này về máy để mở trực tiếp!',
+            'warning'
+          );
+        } else {
+          showToast('Lỗi chia sẻ màn hình: ' + err.message + '. Bạn có thể dùng Ctrl+V để dán ảnh bàn cờ thay thế.', 'error');
+        }
+        setStatus('Chưa kết nối màn hình', 'error');
+      }
+    });
+
+    // --- 2. Load Image (Upload or Ctrl+V Paste) ---
+    function loadBoardImageFromFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        showToast('Vui lòng chọn hoặc dán một tệp hình ảnh hợp lệ.', 'warning');
+        return;
+      }
+      stopScreenShare();
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        activeMode = 'image';
+        boardImage.src = e.target.result;
+        boardImage.classList.remove('hidden');
+        video.classList.add('hidden');
+        placeholder.classList.add('hidden');
+
+        sourceBadge.textContent = '🖼️ Ảnh bàn cờ đã tải';
+        sourceBadge.classList.remove('hidden');
+
+        btnAnalyze.disabled = false;
+        autoScan.disabled = true;
+        setStatus('Đã nhận ảnh bàn cờ (nhấn Space để phân tích)', 'ready');
+        toastBanner.classList.add('hidden');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) {
+        loadBoardImageFromFile(e.target.files[0]);
+        e.target.value = '';
+      }
+    });
+
+    // Listen for Ctrl+V Paste anywhere on the page
+    window.addEventListener('paste', (e) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            loadBoardImageFromFile(file);
+            showToast('Đã dán ảnh bàn cờ thành công! Nhấn Space hoặc bấm "Phân tích ngay".', 'info');
+            break;
+          }
+        }
+      }
+    });
+
+    // --- 3. Capture Current Frame to Base64 JPEG ---
+    function captureBase64Frame() {
+      const ctx = canvas.getContext('2d');
+      if (activeMode === 'screen' && video.videoWidth > 0) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+      }
+      if (activeMode === 'image' && boardImage.naturalWidth > 0) {
+        canvas.width = boardImage.naturalWidth;
+        canvas.height = boardImage.naturalHeight;
+        ctx.drawImage(boardImage, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+      }
+      return null;
+    }
+
+    // --- 4. Fetch with Exponential Backoff ---
+    async function fetchWithRetry(url, options, maxRetries = 4) {
+      let delay = 1000;
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        const response = await fetch(url, options);
+        if (response.ok) return response;
+        // Retry on rate limit (429) or server errors (5xx)
+        if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
+          await new Promise(resolve => setTimeout(resolve, delay));
+          delay *= 2;
+          continue;
+        }
+        return response;
+      }
+    }
+
+    // --- 5. Analyze Board with Gemini Vision API ---
+    async function analyzeBoard() {
+      if (!activeMode || isAnalyzing) return;
+
+      const base64Image = captureBase64Frame();
+      if (!base64Image) {
+        showToast('Chưa chụp được hình ảnh bàn cờ. Vui lòng thử lại sau 1 giây.', 'warning');
+        return;
+      }
+
+      isAnalyzing = true;
+      btnAnalyze.disabled = true;
+      setStatus('Đại kiện tướng AI đang tính toán...', 'loading');
+
+      try {
+        const userKey = apiKeyInput.value.trim();
+        const apiKey = userKey || ""; // Leave empty string for runtime injection if user didn't provide one
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+        const side = sideSelect.value;
+        const prompt = `Bạn là một Đại kiện tướng Cờ vua (Grandmaster 2800 Elo) đang kèm cặp cho người chơi mới.
+Hãy nhìn ảnh chụp màn hình bàn cờ vua này. Tôi đang cầm quân ${side} và hiện tại là lượt của tôi.
+Hãy quan sát thật kỹ vị trí tất cả các quân cờ trên bàn, xác định hướng bàn cờ (tọa độ a-h, 1-8).
+
+QUY TẮC BẮT BUỘC:
+- TUYỆT ĐỐI KHÔNG dùng bất kỳ ký hiệu viết tắt cờ vua tiếng Anh hay quốc tế nào như: Nf3, Bxf7+, e4, O-O, Qxd5, Rxe1...
+- Phải viết hướng dẫn hoàn toàn bằng tiếng Việt đời thường, cực kỳ rõ ràng: luôn ghi đầy đủ TÊN QUÂN CỜ + Ô ĐANG ĐỨNG + Ô CẦN ĐI ĐẾN (hoặc ăn quân ở ô nào) để người chơi nhìn phát cầm quân đi được ngay.
+- Ví dụ cách viết chuẩn:
+  + "Đẩy Chốt (Tốt) ở ô f3 lên ô f5"
+  + "Cầm Mã ở ô g1 nhảy lên ô f3"
+  + "Cầm Tượng ở ô c4 ăn quân ở ô f7 (Chiếu tướng)"
+  + "Nhập thành gần (đưa Vua sang phải 2 ô, Xe nhảy qua)"
+- Áp dụng quy tắc ghi rõ ràng, không viết tắt này cho TẤT CẢ các mục bên dưới. Không dùng ký tự markdown như ** hay *.
+
+Trả lời NGẮN GỌN theo đúng 4 mục sau:
+MOVE: [Ghi 1 câu hướng dẫn nước đi tốt nhất thật rõ ràng bằng tiếng Việt]
+LÝ DO: [Giải thích ngắn gọn 2-3 câu dễ hiểu tại sao nước này mạnh: tấn công quân nào ở ô nào, bảo vệ ô nào hay mở đường cho quân nào]
+CẢNH BÁO: [Chỉ rõ đối thủ đang cầm quân nào ở ô nào đe dọa đi đâu hoặc ăn quân nào của tôi]
+DỰ PHÒNG: [Ghi rõ 1 nước đi thay thế tốt thứ 2 bằng tiếng Việt đầy đủ tên quân, ô đứng và ô đến]`;
+
+        const payload = {
+          contents: [{
+            role: 'user',
+            parts: [
+              { text: prompt },
+              {
+                inlineData: {
+                  mimeType: 'image/jpeg',
+                  data: base64Image
+                }
+              }
+            ]
+          }]
+        };
+
+        const response = await fetchWithRetry(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        const data = await response.json();
+        if (data.error) {
+          throw new Error(data.error.message || 'Lỗi từ Gemini API');
+        }
+
+        const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        if (!text) {
+          throw new Error('AI không trả về kết quả phân tích. Hãy đảm bảo ảnh bàn cờ rõ nét.');
+        }
+
+        // Parse structured response
+        const moveMatch = text.match(/MOVE:\s*(.+)/i);
+        const reasonMatch = text.match(/LÝ DO:\s*([\s\S]*?)(?=CẢNH BÁO:|DỰ PHÒNG:|$)/i);
+        const warningMatch = text.match(/CẢNH BÁO:\s*([\s\S]*?)(?=DỰ PHÒNG:|$)/i);
+        const backupMatch = text.match(/DỰ PHÒNG:\s*([\s\S]*?)$/i);
+
+        bestMoveEl.textContent = moveMatch ? moveMatch[1].replace(/\*\*/g, '').trim() : 'Xem phân tích bên dưới';
+        defaultGuide.classList.add('hidden');
+
+        if (reasonMatch || warningMatch || backupMatch) {
+          structuredAnalysis.classList.remove('hidden');
+          rawAnalysis.classList.add('hidden');
+          reasonText.textContent = reasonMatch ? reasonMatch[1].replace(/\*\*/g, '').trim() : 'Không có dữ liệu.';
+          warningText.textContent = warningMatch ? warningMatch[1].replace(/\*\*/g, '').trim() : 'Chưa phát hiện mối đe dọa trực tiếp.';
+          backupText.textContent = backupMatch ? backupMatch[1].replace(/\*\*/g, '').trim() : 'Không có.';
+        } else {
+          structuredAnalysis.classList.add('hidden');
+          rawAnalysis.classList.remove('hidden');
+          rawAnalysis.textContent = text.replace(/MOVE:\s*.+\n?/i, '').trim();
+        }
+
+        const now = new Date();
+        timeText.textContent = `Cập nhật: ${now.toLocaleTimeString('vi-VN')}`;
+        setStatus('Phân tích xong', 'ready');
+      } catch (err) {
+        setStatus('Phân tích thất bại', 'error');
+        showToast('Lỗi phân tích: ' + err.message, 'error');
+      } finally {
+        isAnalyzing = false;
+        if (activeMode) btnAnalyze.disabled = false;
+      }
+    }
+
+    btnAnalyze.addEventListener('click', analyzeBoard);
+
+    // --- 6. Spacebar Shortcut ---
+    window.addEventListener('keydown', (e) => {
+      if (
+        e.code === 'Space' &&
+        document.activeElement !== apiKeyInput &&
+        document.activeElement !== sideSelect &&
+        !btnAnalyze.disabled
+      ) {
+        e.preventDefault();
+        analyzeBoard();
+      }
+    });
+
+    // --- 7. Auto-Scan Every 5 Seconds ---
+    autoScan.addEventListener('change', () => {
+      if (autoScan.checked && activeMode === 'screen') {
+        analyzeBoard();
+        autoTimer = setInterval(analyzeBoard, 5000);
+      } else {
+        if (autoTimer) {
+          clearInterval(autoTimer);
+          autoTimer = null;
+        }
+      }
+    });
+  </script>
+</body>
+</html>
