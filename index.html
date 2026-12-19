@@ -54,6 +54,7 @@
             <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-charcoal flex items-center gap-2">
               <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-forest-light text-forest border border-forest-border text-lg">♟️</span>
               Chess Grandmaster Coach
+              <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">⚡ Siêu Tốc &lt;2s</span>
             </h1>
             <p class="text-sm text-muted mt-1">
               Chia sẻ cửa sổ PlayChess hoặc dán ảnh (<kbd class="px-1.5 py-0.5 text-xs bg-stone-100 border border-stone-200 rounded-md font-semibold">Ctrl+V</kbd>), nhấn <kbd class="px-1.5 py-0.5 text-xs bg-stone-100 border border-stone-200 rounded-md font-semibold">Space</kbd> để AI chỉ nước đi.
@@ -107,14 +108,17 @@
             2. Phân tích ngay (Space)
           </button>
 
-          <label class="inline-flex items-center gap-2 text-sm text-charcoal font-medium ml-auto cursor-pointer select-none py-1">
+          <label
+            class="inline-flex items-center gap-2 text-sm text-charcoal font-medium ml-auto cursor-pointer select-none py-1"
+            title="Nên tắt và dùng phím Space thủ công để tránh lỗi 429 giới hạn API"
+          >
             <input
               type="checkbox"
               id="autoScan"
               disabled
               class="w-4 h-4 rounded border-stone-300 text-forest focus:ring-forest cursor-pointer disabled:cursor-not-allowed"
             />
-            <span>Tự động quét (5s)</span>
+            <span>Tự động quét (5s) <span class="text-xs text-muted font-normal">(nên bấm Space tránh 429)</span></span>
           </label>
         </div>
 
@@ -155,6 +159,7 @@
           <div class="flex items-center gap-2 font-medium">
             <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-stone-300"></span>
             <span id="statusText">Sẵn sàng</span>
+            <span id="latencyBadge" class="hidden px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">⚡ 0.00s</span>
           </div>
           <span id="timeText" class="text-xs text-stone-400"></span>
         </div>
@@ -185,16 +190,8 @@
           <!-- Structured AI Analysis Output -->
           <div id="structuredAnalysis" class="hidden space-y-3.5">
             <div>
-              <div class="text-xs font-bold uppercase tracking-wider text-forest mb-1">💡 Lý do chiến thuật</div>
-              <p id="reasonText" class="text-charcoal"></p>
-            </div>
-            <div class="border-t border-stone-200 pt-3">
-              <div class="text-xs font-bold uppercase tracking-wider text-red-700 mb-1">⚠️ Cảnh báo mối đe dọa</div>
-              <p id="warningText" class="text-charcoal"></p>
-            </div>
-            <div class="border-t border-stone-200 pt-3">
-              <div class="text-xs font-bold uppercase tracking-wider text-stone-600 mb-1">🔄 Nước đi dự phòng</div>
-              <p id="backupText" class="text-charcoal"></p>
+              <div class="text-xs font-bold uppercase tracking-wider text-forest mb-1">💡 Lý do nhanh</div>
+              <p id="reasonText" class="text-charcoal text-base font-medium"></p>
             </div>
           </div>
 
@@ -223,13 +220,12 @@
     const bestMoveEl = document.getElementById('bestMove');
     const statusText = document.getElementById('statusText');
     const statusDot = document.getElementById('statusDot');
+    const latencyBadge = document.getElementById('latencyBadge');
     const timeText = document.getElementById('timeText');
 
     const defaultGuide = document.getElementById('defaultGuide');
     const structuredAnalysis = document.getElementById('structuredAnalysis');
     const reasonText = document.getElementById('reasonText');
-    const warningText = document.getElementById('warningText');
-    const backupText = document.getElementById('backupText');
     const rawAnalysis = document.getElementById('rawAnalysis');
 
     const toastBanner = document.getElementById('toastBanner');
@@ -390,33 +386,33 @@
       const items = e.clipboardData?.items;
       if (!items) return;
       for (const item of items) {
-        if (item.type.startsWith('image/')) {
-          const file = item.getAsFile();
-          if (file) {
-            loadBoardImageFromFile(file);
-            showToast('Đã dán ảnh bàn cờ thành công! Nhấn Space hoặc bấm "Phân tích ngay".', 'info');
-            break;
-          }
-        }
-      }
-    });
-
-    // --- 3. Capture Current Frame to Base64 JPEG ---
+    // --- 3. Capture Current Frame to Base64 JPEG (Downscaled <= 640px, quality 0.55 for <2s speed) ---
     function captureBase64Frame() {
       const ctx = canvas.getContext('2d');
+      let srcEl = null;
+      let srcW = 0;
+      let srcH = 0;
+
       if (activeMode === 'screen' && video.videoWidth > 0) {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        return canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+        srcEl = video;
+        srcW = video.videoWidth;
+        srcH = video.videoHeight;
+      } else if (activeMode === 'image' && boardImage.naturalWidth > 0) {
+        srcEl = boardImage;
+        srcW = boardImage.naturalWidth;
+        srcH = boardImage.naturalHeight;
       }
-      if (activeMode === 'image' && boardImage.naturalWidth > 0) {
-        canvas.width = boardImage.naturalWidth;
-        canvas.height = boardImage.naturalHeight;
-        ctx.drawImage(boardImage, 0, 0, canvas.width, canvas.height);
-        return canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
-      }
-      return null;
+
+      if (!srcEl) return null;
+
+      // Resize keeping aspect ratio (max width 640px)
+      const MAX_WIDTH = 640;
+      const scale = srcW > MAX_WIDTH ? MAX_WIDTH / srcW : 1;
+      canvas.width = Math.round(srcW * scale);
+      canvas.height = Math.round(srcH * scale);
+
+      ctx.drawImage(srcEl, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', 0.55).split(',')[1];
     }
 
     // --- 4. Fetch with Exponential Backoff ---
@@ -437,6 +433,8 @@
 
     // --- 5. Analyze Board with Gemini Vision API ---
     async function analyzeBoard() {
+    // --- 5. Analyze Board with Gemini Vision API (Ultra-Fast Blitz Mode) ---
+    async function analyzeBoard() {
       if (!activeMode || isAnalyzing) return;
 
       const base64Image = captureBase64Frame();
@@ -447,33 +445,23 @@
 
       isAnalyzing = true;
       btnAnalyze.disabled = true;
-      setStatus('Đại kiện tướng AI đang tính toán...', 'loading');
+      latencyBadge.classList.add('hidden');
+      setStatus('Đang tính nước siêu tốc...', 'loading');
+
+      const startTime = performance.now();
 
       try {
         const userKey = apiKeyInput.value.trim();
         const apiKey = userKey || ""; // Leave empty string for runtime injection if user didn't provide one
-        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
 
         const side = sideSelect.value;
-        const prompt = `Bạn là một Đại kiện tướng Cờ vua (Grandmaster 2800 Elo) đang kèm cặp cho người chơi mới.
-Hãy nhìn ảnh chụp màn hình bàn cờ vua này. Tôi đang cầm quân ${side} và hiện tại là lượt của tôi.
-Hãy quan sát thật kỹ vị trí tất cả các quân cờ trên bàn, xác định hướng bàn cờ (tọa độ a-h, 1-8).
-
-QUY TẮC BẮT BUỘC:
-- TUYỆT ĐỐI KHÔNG dùng bất kỳ ký hiệu viết tắt cờ vua tiếng Anh hay quốc tế nào như: Nf3, Bxf7+, e4, O-O, Qxd5, Rxe1...
-- Phải viết hướng dẫn hoàn toàn bằng tiếng Việt đời thường, cực kỳ rõ ràng: luôn ghi đầy đủ TÊN QUÂN CỜ + Ô ĐANG ĐỨNG + Ô CẦN ĐI ĐẾN (hoặc ăn quân ở ô nào) để người chơi nhìn phát cầm quân đi được ngay.
-- Ví dụ cách viết chuẩn:
-  + "Đẩy Chốt (Tốt) ở ô f3 lên ô f5"
-  + "Cầm Mã ở ô g1 nhảy lên ô f3"
-  + "Cầm Tượng ở ô c4 ăn quân ở ô f7 (Chiếu tướng)"
-  + "Nhập thành gần (đưa Vua sang phải 2 ô, Xe nhảy qua)"
-- Áp dụng quy tắc ghi rõ ràng, không viết tắt này cho TẤT CẢ các mục bên dưới. Không dùng ký tự markdown như ** hay *.
-
-Trả lời NGẮN GỌN theo đúng 4 mục sau:
-MOVE: [Ghi 1 câu hướng dẫn nước đi tốt nhất thật rõ ràng bằng tiếng Việt]
-LÝ DO: [Giải thích ngắn gọn 2-3 câu dễ hiểu tại sao nước này mạnh: tấn công quân nào ở ô nào, bảo vệ ô nào hay mở đường cho quân nào]
-CẢNH BÁO: [Chỉ rõ đối thủ đang cầm quân nào ở ô nào đe dọa đi đâu hoặc ăn quân nào của tôi]
-DỰ PHÒNG: [Ghi rõ 1 nước đi thay thế tốt thứ 2 bằng tiếng Việt đầy đủ tên quân, ô đứng và ô đến]`;
+        const prompt = `Bạn là kỳ thủ cờ vua. Tôi cầm quân ${side}, tới lượt tôi.
+Nhìn bàn cờ và chỉ 1 nước đi mạnh nhất.
+QUY TẮC: TUYỆT ĐỐI KHÔNG dùng ký hiệu viết tắt tiếng Anh (cấm Nf3, Bxf7+, e4, O-O). Viết rõ tên quân, ô đang đứng và ô cần đến bằng tiếng Việt (ví dụ: Đẩy Chốt ở ô f3 lên ô f5, hoặc Cầm Mã ở ô g1 nhảy lên ô f3).
+CHỈ trả lời đúng 2 dòng cực ngắn sau, không giải thích thêm:
+MOVE: [Tên quân ở ô đang đứng -> ô cần đến, viết rõ tiếng Việt]
+LÝ DO: [1 câu cực ngắn tối đa 15 chữ]`;
 
         const payload = {
           contents: [{
@@ -487,7 +475,14 @@ DỰ PHÒNG: [Ghi rõ 1 nước đi thay thế tốt thứ 2 bằng tiếng Vi�
                 }
               }
             ]
-          }]
+          }],
+          generationConfig: {
+            maxOutputTokens: 120,
+            temperature: 0.1,
+            thinkingConfig: {
+              thinkingBudget: 0
+            }
+          }
         };
 
         const response = await fetchWithRetry(apiUrl, {
@@ -506,21 +501,22 @@ DỰ PHÒNG: [Ghi rõ 1 nước đi thay thế tốt thứ 2 bằng tiếng Vi�
           throw new Error('AI không trả về kết quả phân tích. Hãy đảm bảo ảnh bàn cờ rõ nét.');
         }
 
-        // Parse structured response
-        const moveMatch = text.match(/MOVE:\s*(.+)/i);
-        const reasonMatch = text.match(/LÝ DO:\s*([\s\S]*?)(?=CẢNH BÁO:|DỰ PHÒNG:|$)/i);
-        const warningMatch = text.match(/CẢNH BÁO:\s*([\s\S]*?)(?=DỰ PHÒNG:|$)/i);
-        const backupMatch = text.match(/DỰ PHÒNG:\s*([\s\S]*?)$/i);
+        // Calculate exact latency
+        const elapsedSec = ((performance.now() - startTime) / 1000).toFixed(2);
+        latencyBadge.textContent = `⚡ ${elapsedSec}s`;
+        latencyBadge.classList.remove('hidden');
 
-        bestMoveEl.textContent = moveMatch ? moveMatch[1].replace(/\*\*/g, '').trim() : 'Xem phân tích bên dưới';
+        // Parse 2-line ultra-short response
+        const moveMatch = text.match(/MOVE:\s*(.+)/i);
+        const reasonMatch = text.match(/LÝ DO:\s*([\s\S]*?)$/i);
+
+        bestMoveEl.textContent = moveMatch ? moveMatch[1].replace(/\*\*/g, '').trim() : 'Xem bên dưới';
         defaultGuide.classList.add('hidden');
 
-        if (reasonMatch || warningMatch || backupMatch) {
+        if (reasonMatch) {
           structuredAnalysis.classList.remove('hidden');
           rawAnalysis.classList.add('hidden');
-          reasonText.textContent = reasonMatch ? reasonMatch[1].replace(/\*\*/g, '').trim() : 'Không có dữ liệu.';
-          warningText.textContent = warningMatch ? warningMatch[1].replace(/\*\*/g, '').trim() : 'Chưa phát hiện mối đe dọa trực tiếp.';
-          backupText.textContent = backupMatch ? backupMatch[1].replace(/\*\*/g, '').trim() : 'Không có.';
+          reasonText.textContent = reasonMatch[1].replace(/\*\*/g, '').trim();
         } else {
           structuredAnalysis.classList.add('hidden');
           rawAnalysis.classList.remove('hidden');
