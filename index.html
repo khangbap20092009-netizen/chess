@@ -297,17 +297,17 @@
     // --- 1. Screen Sharing Handler ---
     btnShare.addEventListener('click', async () => {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-        showToast(
-          'Trình duyệt hoặc khung xem trước hiện tại không hỗ trợ chia sẻ màn hình. Bạn hãy chụp màn hình bàn cờ rồi nhấn Ctrl+V để dán ảnh, hoặc bấm "Tải ảnh" nhé!',
-          'warning'
-        );
+        const msg =
+          'Trình duyệt hoặc thiết bị này không hỗ trợ chia sẻ màn hình (iPhone/điện thoại không hỗ trợ tính năng này, hoặc trang chưa chạy trên HTTPS/localhost). Hãy dùng máy tính hoặc dán ảnh Ctrl+V!';
+        showToast(msg, 'error');
+        setStatus('Thiết bị không hỗ trợ chia sẻ màn hình', 'error');
         return;
       }
 
       try {
         stopScreenShare();
         stream = await navigator.mediaDevices.getDisplayMedia({
-          video: { cursor: 'never' },
+          video: true,
           audio: false
         });
 
@@ -317,6 +317,8 @@
         boardImage.classList.add('hidden');
         placeholder.classList.add('hidden');
 
+        await video.play();
+
         sourceBadge.textContent = '🔴 Đang chia sẻ màn hình';
         sourceBadge.classList.remove('hidden');
 
@@ -325,25 +327,26 @@
         setStatus('Đã kết nối màn hình', 'ready');
         toastBanner.classList.add('hidden');
 
-        stream.getVideoTracks()[0].onended = () => {
-          stopScreenShare();
-          activeMode = null;
-          video.classList.add('hidden');
-          sourceBadge.classList.add('hidden');
-          placeholder.classList.remove('hidden');
-          btnAnalyze.disabled = true;
-          setStatus('Đã dừng chia sẻ', 'idle');
-        };
-      } catch (err) {
-        if (err.name === 'NotAllowedError') {
-          showToast(
-            'Không thể chia sẻ màn hình (có thể do bạn đã hủy hoặc khung xem trước chặn quyền này). Mẹo: Hãy nhấn Ctrl+V để dán ảnh chụp bàn cờ, tải ảnh lên, hoặc tải file HTML này về máy để mở trực tiếp!',
-            'warning'
-          );
-        } else {
-          showToast('Lỗi chia sẻ màn hình: ' + err.message + '. Bạn có thể dùng Ctrl+V để dán ảnh bàn cờ thay thế.', 'error');
+        const videoTrack = stream.getVideoTracks()[0];
+        if (videoTrack) {
+          videoTrack.onended = () => {
+            stopScreenShare();
+            activeMode = null;
+            video.classList.add('hidden');
+            sourceBadge.classList.add('hidden');
+            placeholder.classList.remove('hidden');
+            btnAnalyze.disabled = true;
+            setStatus('Đã dừng chia sẻ', 'idle');
+          };
         }
-        setStatus('Chưa kết nối màn hình', 'error');
+      } catch (err) {
+        const errName = err?.name || 'Error';
+        const errMsg = err?.message || 'Không rõ nguyên nhân';
+        showToast(
+          `Không thể chia sẻ màn hình [${errName}]: ${errMsg}. Bạn có thể dùng Ctrl+V để dán ảnh bàn cờ thay thế!`,
+          'error'
+        );
+        setStatus(`Lỗi chia sẻ (${errName}): ${errMsg}`, 'error');
       }
     });
 
@@ -386,6 +389,16 @@
       const items = e.clipboardData?.items;
       if (!items) return;
       for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            loadBoardImageFromFile(file);
+            break;
+          }
+        }
+      }
+    });
+
     // --- 3. Capture Current Frame to Base64 JPEG (Downscaled <= 640px, quality 0.55 for <2s speed) ---
     function captureBase64Frame() {
       const ctx = canvas.getContext('2d');
