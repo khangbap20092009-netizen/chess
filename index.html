@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Chess Stockfish GM Coach (3500+ Elo)</title>
+  <title>Chess Stockfish Blitz (Siêu Tốc)</title>
   <style>
     :root {
       --bg: #f6f5f2;
@@ -159,10 +159,9 @@
 </head>
 <body>
   <div class="container">
-    <!-- Cột trái -->
     <div class="card">
-      <h1>♟️ Chess Stockfish GM Coach (3500+ Elo)</h1>
-      <p class="subtitle">Gemini đọc bàn cờ → <b>Stockfish</b> tính nước đi chuẩn Đại kiện tướng. Nhấn <b>Space</b> để quét.</p>
+      <h1>♟️ Chess Stockfish Blitz (Siêu Tốc)</h1>
+      <p class="subtitle">Gemini đọc bàn cờ → <b>Stockfish (Depth 8, ~2800+ Elo)</b> tính nước đi. Nhấn <b>Space</b> để quét.</p>
 
       <div id="errorBox" class="error-box"></div>
 
@@ -189,7 +188,6 @@
       <canvas id="captureCanvas" style="display:none;"></canvas>
     </div>
 
-    <!-- Cột phải -->
     <div class="card">
       <div class="status-bar">
         <span id="statusText">Sẵn sàng</span>
@@ -200,14 +198,14 @@
       </div>
 
       <div class="move-box">
-        <div class="move-label">Nước đi Stockfish (3500+ Elo)</div>
+        <div class="move-label">Nước đi Stockfish</div>
         <div class="move-value" id="bestMove">--</div>
       </div>
 
-      <div class="info-box" id="infoText">Mẹo để Stockfish đánh không trượt phát nào:
-1. Phóng to cửa sổ bàn cờ PlayChess (tránh để bàn cờ quá nhỏ trên màn hình).
-2. Chọn đúng phe Trắng hoặc Đen của bạn.
-3. Đến lượt bạn, bấm phím Space → chờ ~2 giây là có nước đi chuẩn máy tính.</div>
+      <div class="info-box" id="infoText">Bản cập nhật chống treo:
+- Gọi song song 2 server Stockfish cùng lúc.
+- Tự động ngắt sau 4 giây nếu mạng lag (không bao giờ treo 1 phút).
+- Nhấn Space khi đến lượt bạn.</div>
     </div>
   </div>
 
@@ -250,6 +248,18 @@
       if (stream) {
         stream.getTracks().forEach(t => t.stop());
         stream = null;
+      }
+    }
+
+    // Fetch có giới hạn thời gian (chống treo vĩnh viễn)
+    async function fetchWithTimeout(url, options = {}, timeoutMs = 4500) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, { ...options, signal: controller.signal });
+        return res;
+      } finally {
+        clearTimeout(timer);
       }
     }
 
@@ -315,7 +325,6 @@
       }
     });
 
-    // Chụp ảnh độ nét 900px để Gemini đọc quân cờ cực chuẩn
     function captureBase64() {
       let srcEl = null, w = 0, h = 0;
       if (sourceMode === 'screen' && video.videoWidth > 0) {
@@ -325,22 +334,20 @@
       }
       if (!srcEl) return null;
 
-      const maxW = 900;
+      const maxW = 768;
       const scale = w > maxW ? maxW / w : 1;
       canvas.width = Math.round(w * scale);
       canvas.height = Math.round(h * scale);
       canvas.getContext('2d').drawImage(srcEl, 0, 0, canvas.width, canvas.height);
-      return canvas.toDataURL('image/jpeg', 0.75).split(',')[1];
+      return canvas.toDataURL('image/jpeg', 0.65).split(',')[1];
     }
 
-    // Dịch nước đi UCI (vd: g1f3) sang tiếng Việt rõ ràng dựa trên mã FEN
     function translateMoveToVietnamese(fen, uciMove) {
       if (!uciMove || uciMove.length < 4) return uciMove;
       const from = uciMove.slice(0, 2);
       const to = uciMove.slice(2, 4);
       const promo = uciMove[4];
 
-      // Dựng bàn cờ 8x8 từ FEN
       const board = {};
       const files = 'abcdefgh';
       const ranks = fen.split(' ')[0].split('/');
@@ -356,17 +363,14 @@
         }
       }
 
-      const pieceNames = {
-        p: 'Tốt', n: 'Mã', b: 'Tượng', r: 'Xe', q: 'Hậu', k: 'Vua'
-      };
+      const pieceNames = { p: 'Tốt', n: 'Mã', b: 'Tượng', r: 'Xe', q: 'Hậu', k: 'Vua' };
       const pieceChar = board[from];
       const targetChar = board[to];
       const pieceName = pieceChar ? pieceNames[pieceChar.toLowerCase()] : 'Quân';
 
-      // Kiểm tra nhập thành
       if (pieceChar && pieceChar.toLowerCase() === 'k') {
-        if ((from === 'e1' && to === 'g1') || (from === 'e8' && to === 'g8')) return 'Nhập thành gần (Vua sang cột g, Xe sang cột f)';
-        if ((from === 'e1' && to === 'c1') || (from === 'e8' && to === 'c8')) return 'Nhập thành xa (Vua sang cột c, Xe sang cột d)';
+        if ((from === 'e1' && to === 'g1') || (from === 'e8' && to === 'g8')) return 'Nhập thành gần (Vua sang g, Xe sang f)';
+        if ((from === 'e1' && to === 'c1') || (from === 'e8' && to === 'c8')) return 'Nhập thành xa (Vua sang c, Xe sang d)';
       }
 
       const action = targetChar ? `ăn quân ở ô ${to}` : `đi tới ô ${to}`;
@@ -377,42 +381,39 @@
       return text;
     }
 
-    // Gọi Stockfish API (ưu tiên chess-api.com, dự phòng stockfish.online)
-    async function askStockfish(fen) {
-      // Nguồn 1: Chess-API.com (Stockfish 17 siêu nhanh)
-      try {
-        const r1 = await fetch('https://chess-api.com/v1', {
+    // Gọi song song 2 server Stockfish (timeout 4 giây)
+    async function askStockfishFast(fen) {
+      const callChessApi = async () => {
+        const res = await fetchWithTimeout('https://chess-api.com/v1', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ fen: fen, depth: 12 })
-        });
-        const d1 = await r1.json();
-        if (d1 && d1.move) {
-          return {
-            move: d1.move,
-            evalScore: d1.eval,
-            mate: d1.mate,
-            depth: d1.depth || 12
-          };
-        }
-      } catch (_) {}
+          body: JSON.stringify({ fen, depth: 8 })
+        }, 4000);
+        const d = await res.json();
+        if (!d || !d.move) throw new Error('chess-api fail');
+        return { move: d.move, evalScore: d.eval, mate: d.mate, depth: d.depth || 8 };
+      };
 
-      // Nguồn 2 (Dự phòng): Stockfish.online
-      const r2 = await fetch(`https://stockfish.online/api/s/v2.php?fen=${encodeURIComponent(fen)}&depth=12`);
-      const d2 = await r2.json();
-      if (d2 && d2.success && d2.bestmove) {
-        const parts = d2.bestmove.split(' ');
-        return {
-          move: parts[1] || parts[0],
-          evalScore: d2.evaluation,
-          mate: d2.mate,
-          depth: 12
-        };
+      const callStockfishOnline = async () => {
+        const res = await fetchWithTimeout(
+          `https://stockfish.online/api/s/v2.php?fen=${encodeURIComponent(fen)}&depth=8`,
+          {},
+          4000
+        );
+        const d = await res.json();
+        if (!d || !d.success || !d.bestmove) throw new Error('stockfish.online fail');
+        const parts = d.bestmove.split(' ');
+        return { move: parts[1] || parts[0], evalScore: d.evaluation, mate: d.mate, depth: 8 };
+      };
+
+      try {
+        return await Promise.any([callChessApi(), callStockfishOnline()]);
+      } catch (_) {
+        throw new Error('Server Stockfish quá tải hoặc FEN bị lỗi. Bấm Space thử lại ngay.');
       }
-      throw new Error('Stockfish không đọc được mã FEN (có thể Gemini nhìn nhầm 1 quân cờ). Hãy bấm Space thử lại.');
     }
 
-    // 3. Quy trình 2 tầng: Gemini đọc FEN -> Stockfish tính nước đi
+    // 3. Phân tích
     async function analyzeBoard() {
       clearError();
       const apiKey = apiKeyInput.value.trim();
@@ -435,16 +436,14 @@
       const t0 = performance.now();
 
       try {
-        const turn = sideSelect.value; // 'w' hoặc 'b'
+        const turn = sideSelect.value;
         const sideDesc = turn === 'w' ? 'Trắng (ở phía dưới bàn cờ)' : 'Đen (ở phía dưới bàn cờ)';
 
-        statusText.textContent = 'Bước 1/2: Đang đọc vị trí quân cờ...';
-        const prompt = `Look carefully at the chess board in this image.
-The player at the bottom is ${sideDesc}. It is ${turn === 'w' ? 'White' : 'Black'}'s turn to move.
-Return ONLY the exact standard FEN string of the board position (8 ranks from rank 8 to rank 1, followed by " ${turn} KQkq - 0 1").
-Do NOT include any markdown, backticks, or explanation. Output ONLY the single-line FEN string.`;
+        statusText.textContent = 'Bước 1/2: Đang đọc bàn cờ...';
+        const prompt = `Look at the chess board in this image. The player at the bottom is ${sideDesc}. It is ${turn === 'w' ? 'White' : 'Black'}'s turn.
+Return ONLY the exact standard FEN string (8 ranks from rank 8 to rank 1, followed by " ${turn} KQkq - 0 1"). No markdown, no explanation.`;
 
-        const res = await fetch(
+        const res = await fetchWithTimeout(
           `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
           {
             method: 'POST',
@@ -456,12 +455,10 @@ Do NOT include any markdown, backticks, or explanation. Output ONLY the single-l
                   { inline_data: { mime_type: 'image/jpeg', data: base64Image } }
                 ]
               }],
-              generationConfig: {
-                maxOutputTokens: 100,
-                temperature: 0.0
-              }
+              generationConfig: { maxOutputTokens: 90, temperature: 0.0 }
             })
-          }
+          },
+          6000
         );
 
         const data = await res.json();
@@ -472,20 +469,17 @@ Do NOT include any markdown, backticks, or explanation. Output ONLY the single-l
         let rawFen = (data.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
         rawFen = rawFen.replace(/```/g, '').trim().split('\n')[0].trim();
 
-        // Chuẩn hóa FEN cơ bản
         const fenParts = rawFen.split(/\s+/);
         if (fenParts[0].split('/').length !== 8) {
-          throw new Error('AI đọc nhầm khung bàn cờ. Hãy phóng to bàn cờ PlayChess rồi bấm Space lại.');
+          throw new Error('AI đọc nhầm khung bàn cờ. Hãy phóng to bàn cờ rồi bấm Space lại.');
         }
         const cleanFen = `${fenParts[0]} ${turn} ${fenParts[2] || 'KQkq'} - 0 1`;
 
-        statusText.textContent = 'Bước 2/2: Stockfish đang tính sâu 12 nước...';
-        const sf = await askStockfish(cleanFen);
+        statusText.textContent = 'Bước 2/2: Stockfish đang tính...';
+        const sf = await askStockfishFast(cleanFen);
 
-        const viMove = translateMoveToVietnamese(cleanFen, sf.move);
-        bestMoveEl.textContent = viMove;
+        bestMoveEl.textContent = translateMoveToVietnamese(cleanFen, sf.move);
 
-        // Hiển thị đánh giá thế trận
         let evalText = '';
         if (sf.mate) {
           evalText = `Chiếu hết trong ${Math.abs(sf.mate)} nước!`;
@@ -505,9 +499,10 @@ Do NOT include any markdown, backticks, or explanation. Output ONLY the single-l
         const sec = ((performance.now() - t0) / 1000).toFixed(2);
         speedBadge.textContent = `⚡ ${sec}s`;
         speedBadge.style.display = 'inline-block';
-        statusText.textContent = 'Tính xong (Stockfish)';
+        statusText.textContent = 'Tính xong';
       } catch (err) {
-        showError('Lỗi: ' + err.message);
+        const msg = err.name === 'AbortError' ? 'Quá thời gian chờ (mạng lag). Bấm Space thử lại.' : err.message;
+        showError('Lỗi: ' + msg);
         statusText.textContent = 'Thất bại';
       } finally {
         isAnalyzing = false;
